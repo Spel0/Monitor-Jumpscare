@@ -124,7 +124,10 @@ deleting its folder under `jumpscares/` and selecting another with
   11 frames at 10 fps), flood-keyed so only the white cat shows.
   Two zoom-transition frames have their fill restored with
   `--fill-polygon` (the head outline is cropped off-frame there,
-  so fill and background form one connected white region).
+  so fill and background form one connected white region). The
+  two tongue close-up frames are shifted down inside the frame
+  (`fix_boykisser_tongue.py`) so the tongue — cropped by the top
+  of the source frame — is not sliced by the top of the screen.
   Loops a random 1–5 times per scare (1.1 s per loop).
 
 ## Layout
