@@ -632,6 +632,16 @@ def build_jumpscare(a):
                           - border_med.astype(np.int32)) ** 2).sum(axis=2)
                 fill_area = in_poly & (arr[:, :, 3] < 16) & (dist2 <= 40 * 40)
                 arr[:, :, 3] = np.where(fill_area, 255, arr[:, :, 3])
+            if getattr(a, "drop_pale", False):
+                # Remove leftover pale-neutral background pixels (enclosed
+                # pockets, doodles, dilation halo) that keying kept opaque.
+                # Safe when the subject has no pale-neutral colours.
+                rgb_i = arr[:, :, :3].astype(np.int32)
+                lum = (299 * rgb_i[:, :, 0] + 587 * rgb_i[:, :, 1]
+                       + 114 * rgb_i[:, :, 2]) // 1000
+                rng = rgb_i.max(axis=2) - rgb_i.min(axis=2)
+                arr[:, :, 3] = np.where((lum >= 230) & (rng <= 25),
+                                        0, arr[:, :, 3])
             if key_mode != "none" and a.border > 0:
                 b = a.border
                 arr[:b, :] = 0
@@ -703,6 +713,11 @@ def cmd_add(argv):
     p.add_argument("--flood-tolerance", type=int, default=18,
                    help="colour distance from the border/background colour "
                         "treated as background in flood mode")
+    p.add_argument("--drop-pale", action="store_true",
+                   help="make pale-neutral pixels (lum>=230, channel range<=25) "
+                        "transparent: removes leftover background pockets, "
+                        "doodles and keying halo (only if the subject has "
+                        "no pale-neutral colours)")
     p.add_argument("--loop-min", type=int, default=1,
                    help="minimum times to repeat the clip per scare (default 1)")
     p.add_argument("--loop-max", type=int, default=1,

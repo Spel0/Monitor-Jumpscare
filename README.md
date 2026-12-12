@@ -121,10 +121,10 @@ deleting its folder under `jumpscares/` and selecting another with
   from one edge, crosses, and exits); the rest of the 2 s window is
   transparent. The source clip is silent.
 - `gaogomon` — `gaogomon_loop.gif` (480×480, 11 frames at 10 fps),
-  flood-keyed so only the character shows. All frames are inset
-  (scaled 0.82×, centred; `inset_jumpscare.py`) so no part is
-  sliced by the screen edges during the zoom/lick sequence.
-  Loops a random 1–5 times per scare (1.1 s per loop).
+  flood-keyed so only the character shows; leftover pale
+  background pixels are dropped (`--drop-pale`) and the clip
+  fills the screen height. Loops a random 1–5 times per scare
+  (1.1 s per loop).
 
 ## Layout
 
