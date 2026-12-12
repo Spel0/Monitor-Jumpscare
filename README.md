@@ -122,6 +122,9 @@ deleting its folder under `jumpscares/` and selecting another with
   transparent. The source clip is silent.
 - `boykisser-lick` — `boykisser_silly_cat_loop.gif` (480×480,
   11 frames at 10 fps), flood-keyed so only the white cat shows.
+  Two zoom-transition frames have their fill restored with
+  `--fill-polygon` (the head outline is cropped off-frame there,
+  so fill and background form one connected white region).
   Loops a random 1–5 times per scare (1.1 s per loop).
 
 ## Layout

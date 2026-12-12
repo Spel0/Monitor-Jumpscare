@@ -402,25 +402,31 @@ def daemon_main():
 def flood_background_alpha(rgb, tolerance=18):
     """Alpha mask (HxW uint8) removing the exterior background.
 
-    rgb: HxWx3 uint8 ndarray. Pixels farther than `tolerance` from the
-    median border colour are "obstacle" (subject outline/features).
-    The obstacle mask is dilated by 1px (seals anti-aliasing gaps) and
-    the frame is padded with a 2px obstacle ring, then the exterior is
-    flood-filled (4-connectivity BFS, pure Python) from the four
-    corners over non-obstacle pixels. Exterior pixels become
-    transparent; enclosed same-colour subject fill stays opaque - even
-    where the subject is cropped by the frame edge (the pad ring seals
-    those openings). A ~1px near-background halo remains around the
-    subject outline (the dilation band); that is intentional.
+    rgb: HxWx3 uint8 ndarray. "Obstacle" pixels are those forming the
+    subject's outline/features: luminance < 205 (catches black/grey
+    anti-aliased outline pixels that a pure colour-distance test
+    would miss) or strongly saturated (e.g. red cheeks). The obstacle
+    mask is dilated twice (seals thin anti-aliased gaps) and the frame
+    is padded with a 2px obstacle ring, then the exterior is
+    flood-filled (4-connectivity BFS, pure Python) over non-obstacle
+    pixels, seeded only from edge segments *outside* the subject's
+    span on each edge (edge pixels before the first / after the last
+    obstacle touch on that edge). Exterior pixels become transparent;
+    enclosed same-colour subject fill stays opaque - even where the
+    subject is cropped by the frame edge (the pad ring seals those
+    openings, and edge-span seeding cannot leak in through them or
+    through a subject-covered corner). A ~2px near-background halo
+    remains around the subject outline (the dilation band).
+    `tolerance` is retained for CLI compatibility (unused now).
     """
     import numpy as np
     from collections import deque
 
     h, w = rgb.shape[:2]
-    border_px = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
-    bg = np.median(border_px, axis=0)
-    dist2 = ((rgb.astype(np.int32) - bg.astype(np.int32)) ** 2).sum(axis=2)
-    obstacle = dist2 > tolerance * tolerance
+    px = rgb.astype(np.int32)
+    luminance = (299 * px[:, :, 0] + 587 * px[:, :, 1] + 114 * px[:, :, 2]) // 1000
+    saturation = px.max(axis=2) - px.min(axis=2)
+    obstacle = (luminance < 205) | (saturation > 60)
 
     def dilate(m):
         out = m.copy()
@@ -434,26 +440,42 @@ def flood_background_alpha(rgb, tolerance=18):
         out[:-1, :-1] |= m[1:, 1:]
         return out
 
+    dilated = dilate(dilate(obstacle))
     pad = 2
     padded = np.ones((h + 2 * pad, w + 2 * pad), dtype=bool)  # ring = obstacle
-    padded[pad:pad + h, pad:pad + w] = dilate(obstacle)
+    padded[pad:pad + h, pad:pad + w] = dilated
     free = ~padded
     seen = np.zeros_like(free)
     queue = deque()
 
     def seed(y, x):  # y, x in original coords
-        py, px = y + pad, x + pad
-        if free[py, px] and not seen[py, px]:
-            seen[py, px] = True
-            queue.append((py, px))
+        py, px_ = y + pad, x + pad
+        if free[py, px_] and not seen[py, px_]:
+            seen[py, px_] = True
+            queue.append((py, px_))
 
-    k = min(6, h, w)  # seed blocks in the four corners
-    for y in range(k):
-        for x in range(k):
-            seed(y, x)
-            seed(y, w - 1 - x)
-            seed(h - 1 - y, x)
-            seed(h - 1 - y, w - 1 - x)
+    # Seed from exterior edge segments. For each edge, the subject's
+    # span is [first_touch, last_touch] of the dilated obstacle along
+    # that edge; segments outside the span are exterior, segments
+    # inside it (between outline exits) are not seeded.
+    def edge_seeds(touches, length):
+        if not touches:
+            return range(length)
+        return list(range(0, touches[0])) + list(range(touches[-1] + 1, length))
+
+    top_touches = [x for x in range(w) if dilated[0, x]]
+    for x in edge_seeds(top_touches, w):
+        seed(0, x)
+    bottom_touches = [x for x in range(w) if dilated[h - 1, x]]
+    for x in edge_seeds(bottom_touches, w):
+        seed(h - 1, x)
+    left_touches = [y for y in range(h) if dilated[y, 0]]
+    for y in edge_seeds(left_touches, h):
+        seed(y, 0)
+    right_touches = [y for y in range(h) if dilated[y, w - 1]]
+    for y in edge_seeds(right_touches, h):
+        seed(y, w - 1)
+
     ph, pw = free.shape
     while queue:
         y, x = queue.popleft()
@@ -488,6 +510,18 @@ def build_jumpscare(a):
     key_mode = "none" if a.no_key else a.key_mode
     loop_min = max(1, int(getattr(a, "loop_min", 1) or 1))
     loop_max = max(loop_min, int(getattr(a, "loop_max", 1) or 1))
+    fill_polygons = {}
+    for spec in getattr(a, "fill_polygon", []) or []:
+        try:
+            idx_s, pts_s = spec.split("=", 1)
+            pts = [tuple(map(int, p.split(","))) for p in pts_s.split() if p.strip()]
+            idx = int(idx_s)
+        except ValueError:
+            print(f"Invalid --fill-polygon '{spec}' (want IDX=\"x,y x,y ...\")",
+                  file=sys.stderr)
+            return 1
+        if len(pts) >= 3 and all(len(p) == 2 for p in pts):
+            fill_polygons[idx] = pts
 
     tmp = Path(tempfile.mkdtemp(prefix="jumpscare-build-"))
     try:
@@ -567,7 +601,7 @@ def build_jumpscare(a):
             return 1
 
         # ---- crop each frame to its non-transparent bbox (+padding)
-        from PIL import Image
+        from PIL import Image, ImageDraw
         import numpy as np
 
         dest_frames = dest / "frames"
@@ -581,6 +615,23 @@ def build_jumpscare(a):
             if key_mode == "flood":
                 arr[:, :, 3] = flood_background_alpha(arr[:, :, :3],
                                                       a.flood_tolerance)
+            if (i - 1) in fill_polygons:
+                # Restore subject fill inside a hand-traced polygon for
+                # frames where the subject outline is cropped off-frame
+                # (fill colour == background colour there, so only
+                # near-background transparent pixels inside the polygon
+                # are made opaque; outline/feature pixels are untouched).
+                poly_mask = Image.new("L", im.size, 0)
+                ImageDraw.Draw(poly_mask).polygon(
+                    fill_polygons[i - 1], fill=255)
+                in_poly = np.array(poly_mask) > 0
+                border_med = np.median(
+                    np.concatenate([arr[0, :, :3], arr[-1, :, :3],
+                                    arr[:, 0, :3], arr[:, -1, :3]]), axis=0)
+                dist2 = ((arr[:, :, :3].astype(np.int32)
+                          - border_med.astype(np.int32)) ** 2).sum(axis=2)
+                fill_area = in_poly & (arr[:, :, 3] < 16) & (dist2 <= 40 * 40)
+                arr[:, :, 3] = np.where(fill_area, 255, arr[:, :, 3])
             if key_mode != "none" and a.border > 0:
                 b = a.border
                 arr[:b, :] = 0
@@ -656,6 +707,11 @@ def cmd_add(argv):
                    help="minimum times to repeat the clip per scare (default 1)")
     p.add_argument("--loop-max", type=int, default=1,
                    help="maximum random repeats per scare (default 1 = no loop)")
+    p.add_argument("--fill-polygon", action="append", default=[],
+                   metavar='IDX="x,y x,y ..."',
+                   help="for frame IDX (0-based), restore fill-colour pixels "
+                        "inside this polygon (repeatable; for frames whose "
+                        "subject outline is cropped off-frame)")
     p.add_argument("--border", type=int, default=24,
                    help="pixels to force transparent at the edges when keying")
     return build_jumpscare(p.parse_args(argv))
