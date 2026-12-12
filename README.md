@@ -2,10 +2,10 @@
 
 Random transparent jumpscare on a random monitor, for KDE Plasma (Wayland).
 
-A keyed-out subject (bundled: a running skeleton and the boykisser
-cat) suddenly appears/runs *across* one of your monitors — over
-whatever is on screen — at random intervals, in a random direction,
-then disappears. It never takes
+A keyed-out subject (bundled: a running skeleton) suddenly
+appears/runs *across* one of your monitors — over whatever is on
+screen — at random intervals, in a random direction, then
+disappears. It never takes
 keyboard focus, stays on top of other windows, and mouse clicks pass
 straight through it.
 
@@ -39,7 +39,7 @@ jumpscare off                   # stop (also stops a scare in progress)
 jumpscare run                   # test-fire one scare now (random from active pool)
 jumpscare run skeleton          # test-fire a specific jumpscare
 jumpscare use skeleton          # select a single jumpscare (pool of one)
-jumpscare set-active "skeleton, boykisser-lick"
+jumpscare set-active "skeleton, clown"
                                 # randomly pick one of these per scare
 jumpscare use                   # list jumpscares (+ selected / active pool)
 jumpscare list                  # same
@@ -112,7 +112,7 @@ per scare). `jumpscare add -h` for details. Remove a jumpscare by
 deleting its folder under `jumpscares/` and selecting another with
 `jumpscare use`. GIF files work as sources too.
 
-## Bundled jumpscares
+## Bundled jumpscare
 
 - `skeleton` — 0:00–0:02 of
   <https://www.youtube.com/watch?v=lG2phD59-hM> ("running skeleton
@@ -120,16 +120,6 @@ deleting its folder under `jumpscares/` and selecting another with
   visible for roughly 0:00.25–0:01.23 of that section (it enters
   from one edge, crosses, and exits); the rest of the 2 s window is
   transparent. The source clip is silent.
-- `boykisser-lick` — `boykisser_silly_cat_loop.gif` (480×480,
-  11 frames at 10 fps), flood-keyed so only the white cat shows.
-  Two zoom-transition frames have their fill restored with
-  `--fill-polygon` (the head outline is cropped off-frame there,
-  so fill and background form one connected white region). All
-  frames are inset (scaled 0.82×, centred;
-  `fix_boykisser_tongue.py`) so no part of the cat is sliced by
-  the screen edges during the zoom/lick sequence — the source
-  crops it at the frame edges in most frames. Loops a random
-  1–5 times per scare (1.1 s per loop).
 
 ## Layout
 
@@ -139,8 +129,7 @@ Monitor-Jumpscare/
 ├── jumpscare_player.cpp    # compiled layer-shell player (source)
 ├── jumpscare_player.py     # Python fallback player
 ├── jumpscares/
-│   ├── skeleton/           # meta.json + cropped RGBA frames/ + source.webm
-│   └── boykisser-lick/     # meta.json + cropped RGBA frames/ + source.gif
+│   └── skeleton/           # meta.json + cropped RGBA frames/ + source.webm
 ├── install.sh
 └── README.md
 ```

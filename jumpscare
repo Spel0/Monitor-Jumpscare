@@ -294,7 +294,7 @@ def cmd_set_active(argv):
     cfg = load_config()
     if not argv:
         print(f"Active pool: {', '.join(cfg['active_pool'])}")
-        print('Set it with: jumpscare set-active "skeleton, boykisser-lick"')
+        print('Set it with: jumpscare set-active "skeleton, clown"')
         return 0
     tokens = []
     for tok in re.split(r"[,\s]+", " ".join(argv)):
@@ -302,7 +302,7 @@ def cmd_set_active(argv):
         if tok and tok not in tokens:
             tokens.append(tok)
     if not tokens:
-        print('Usage: jumpscare set-active "skeleton, boykisser-lick"',
+        print('Usage: jumpscare set-active "skeleton, clown"',
               file=sys.stderr)
         return 2
     names = available()
