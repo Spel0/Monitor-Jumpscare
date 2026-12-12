@@ -1,0 +1,489 @@
+{
+ "name": "skeleton",
+ "fps": 60.0,
+ "source_width": 2546,
+ "source_height": 1432,
+ "source": "/tmp/opencode/jumpscare-preview/raw.webm",
+ "frames": [
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  {
+   "file": "frames/f0016.png",
+   "x": 2477,
+   "y": 739,
+   "w": 57,
+   "h": 305
+  },
+  {
+   "file": "frames/f0017.png",
+   "x": 2465,
+   "y": 739,
+   "w": 69,
+   "h": 304
+  },
+  {
+   "file": "frames/f0018.png",
+   "x": 2410,
+   "y": 511,
+   "w": 124,
+   "h": 563
+  },
+  {
+   "file": "frames/f0019.png",
+   "x": 2410,
+   "y": 511,
+   "w": 124,
+   "h": 563
+  },
+  {
+   "file": "frames/f0020.png",
+   "x": 2324,
+   "y": 495,
+   "w": 210,
+   "h": 566
+  },
+  {
+   "file": "frames/f0021.png",
+   "x": 2324,
+   "y": 495,
+   "w": 210,
+   "h": 566
+  },
+  {
+   "file": "frames/f0022.png",
+   "x": 2234,
+   "y": 483,
+   "w": 300,
+   "h": 652
+  },
+  {
+   "file": "frames/f0023.png",
+   "x": 2234,
+   "y": 483,
+   "w": 300,
+   "h": 652
+  },
+  {
+   "file": "frames/f0024.png",
+   "x": 2143,
+   "y": 473,
+   "w": 391,
+   "h": 682
+  },
+  {
+   "file": "frames/f0025.png",
+   "x": 2143,
+   "y": 473,
+   "w": 391,
+   "h": 682
+  },
+  {
+   "file": "frames/f0026.png",
+   "x": 2081,
+   "y": 465,
+   "w": 435,
+   "h": 722
+  },
+  {
+   "file": "frames/f0027.png",
+   "x": 2081,
+   "y": 465,
+   "w": 435,
+   "h": 722
+  },
+  {
+   "file": "frames/f0028.png",
+   "x": 2032,
+   "y": 457,
+   "w": 403,
+   "h": 765
+  },
+  {
+   "file": "frames/f0029.png",
+   "x": 2032,
+   "y": 457,
+   "w": 403,
+   "h": 765
+  },
+  {
+   "file": "frames/f0030.png",
+   "x": 1981,
+   "y": 454,
+   "w": 336,
+   "h": 782
+  },
+  {
+   "file": "frames/f0031.png",
+   "x": 1981,
+   "y": 454,
+   "w": 336,
+   "h": 782
+  },
+  {
+   "file": "frames/f0032.png",
+   "x": 1933,
+   "y": 457,
+   "w": 258,
+   "h": 780
+  },
+  {
+   "file": "frames/f0033.png",
+   "x": 1933,
+   "y": 457,
+   "w": 258,
+   "h": 780
+  },
+  {
+   "file": "frames/f0034.png",
+   "x": 1847,
+   "y": 460,
+   "w": 283,
+   "h": 775
+  },
+  {
+   "file": "frames/f0035.png",
+   "x": 1847,
+   "y": 460,
+   "w": 283,
+   "h": 775
+  },
+  {
+   "file": "frames/f0036.png",
+   "x": 1733,
+   "y": 447,
+   "w": 370,
+   "h": 791
+  },
+  {
+   "file": "frames/f0037.png",
+   "x": 1733,
+   "y": 447,
+   "w": 370,
+   "h": 791
+  },
+  {
+   "file": "frames/f0038.png",
+   "x": 1609,
+   "y": 433,
+   "w": 476,
+   "h": 808
+  },
+  {
+   "file": "frames/f0039.png",
+   "x": 1609,
+   "y": 433,
+   "w": 476,
+   "h": 808
+  },
+  {
+   "file": "frames/f0040.png",
+   "x": 1495,
+   "y": 423,
+   "w": 533,
+   "h": 784
+  },
+  {
+   "file": "frames/f0041.png",
+   "x": 1495,
+   "y": 423,
+   "w": 534,
+   "h": 784
+  },
+  {
+   "file": "frames/f0042.png",
+   "x": 1357,
+   "y": 417,
+   "w": 587,
+   "h": 832
+  },
+  {
+   "file": "frames/f0043.png",
+   "x": 1357,
+   "y": 417,
+   "w": 587,
+   "h": 832
+  },
+  {
+   "file": "frames/f0044.png",
+   "x": 1197,
+   "y": 413,
+   "w": 658,
+   "h": 867
+  },
+  {
+   "file": "frames/f0045.png",
+   "x": 1197,
+   "y": 413,
+   "w": 658,
+   "h": 867
+  },
+  {
+   "file": "frames/f0046.png",
+   "x": 1156,
+   "y": 417,
+   "w": 553,
+   "h": 875
+  },
+  {
+   "file": "frames/f0047.png",
+   "x": 1156,
+   "y": 417,
+   "w": 553,
+   "h": 875
+  },
+  {
+   "file": "frames/f0048.png",
+   "x": 1119,
+   "y": 421,
+   "w": 432,
+   "h": 877
+  },
+  {
+   "file": "frames/f0049.png",
+   "x": 1119,
+   "y": 421,
+   "w": 432,
+   "h": 877
+  },
+  {
+   "file": "frames/f0050.png",
+   "x": 1055,
+   "y": 427,
+   "w": 359,
+   "h": 872
+  },
+  {
+   "file": "frames/f0051.png",
+   "x": 1055,
+   "y": 427,
+   "w": 360,
+   "h": 872
+  },
+  {
+   "file": "frames/f0052.png",
+   "x": 923,
+   "y": 433,
+   "w": 447,
+   "h": 868
+  },
+  {
+   "file": "frames/f0053.png",
+   "x": 923,
+   "y": 433,
+   "w": 447,
+   "h": 868
+  },
+  {
+   "file": "frames/f0054.png",
+   "x": 796,
+   "y": 437,
+   "w": 530,
+   "h": 858
+  },
+  {
+   "file": "frames/f0055.png",
+   "x": 796,
+   "y": 437,
+   "w": 530,
+   "h": 858
+  },
+  {
+   "file": "frames/f0056.png",
+   "x": 640,
+   "y": 419,
+   "w": 585,
+   "h": 882
+  },
+  {
+   "file": "frames/f0057.png",
+   "x": 640,
+   "y": 419,
+   "w": 585,
+   "h": 883
+  },
+  {
+   "file": "frames/f0058.png",
+   "x": 484,
+   "y": 403,
+   "w": 669,
+   "h": 907
+  },
+  {
+   "file": "frames/f0059.png",
+   "x": 484,
+   "y": 403,
+   "w": 669,
+   "h": 907
+  },
+  {
+   "file": "frames/f0060.png",
+   "x": 321,
+   "y": 389,
+   "w": 746,
+   "h": 954
+  },
+  {
+   "file": "frames/f0061.png",
+   "x": 321,
+   "y": 389,
+   "w": 746,
+   "h": 954
+  },
+  {
+   "file": "frames/f0062.png",
+   "x": 210,
+   "y": 376,
+   "w": 731,
+   "h": 1015
+  },
+  {
+   "file": "frames/f0063.png",
+   "x": 210,
+   "y": 376,
+   "w": 731,
+   "h": 1015
+  },
+  {
+   "file": "frames/f0064.png",
+   "x": 97,
+   "y": 365,
+   "w": 660,
+   "h": 1055
+  },
+  {
+   "file": "frames/f0065.png",
+   "x": 97,
+   "y": 365,
+   "w": 660,
+   "h": 1055
+  },
+  {
+   "file": "frames/f0066.png",
+   "x": 77,
+   "y": 365,
+   "w": 470,
+   "h": 1055
+  },
+  {
+   "file": "frames/f0067.png",
+   "x": 77,
+   "y": 365,
+   "w": 470,
+   "h": 1055
+  },
+  {
+   "file": "frames/f0068.png",
+   "x": 12,
+   "y": 367,
+   "w": 309,
+   "h": 1053
+  },
+  {
+   "file": "frames/f0069.png",
+   "x": 12,
+   "y": 367,
+   "w": 309,
+   "h": 1053
+  },
+  {
+   "file": "frames/f0070.png",
+   "x": 12,
+   "y": 710,
+   "w": 226,
+   "h": 710
+  },
+  {
+   "file": "frames/f0071.png",
+   "x": 12,
+   "y": 710,
+   "w": 227,
+   "h": 710
+  },
+  {
+   "file": "frames/f0072.png",
+   "x": 12,
+   "y": 1252,
+   "w": 162,
+   "h": 168
+  },
+  {
+   "file": "frames/f0073.png",
+   "x": 12,
+   "y": 1252,
+   "w": 162,
+   "h": 168
+  },
+  {
+   "file": "frames/f0074.png",
+   "x": 12,
+   "y": 1267,
+   "w": 83,
+   "h": 153
+  },
+  {
+   "file": "frames/f0075.png",
+   "x": 12,
+   "y": 1267,
+   "w": 83,
+   "h": 153
+  },
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null
+ ]
+}

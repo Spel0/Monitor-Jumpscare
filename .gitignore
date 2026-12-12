@@ -1,0 +1,4 @@
+# compiled player binary (built by install.sh into ~/.local/share/jumpscare/)
+/jumpscare_player
+__pycache__/
+*.pyc

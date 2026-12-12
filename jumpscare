@@ -1,0 +1,533 @@
+#!/usr/bin/env python3
+"""jumpscare - random transparent jumpscare on a random monitor (KDE Wayland).
+
+Usage:
+  jumpscare on                      start firing at random intervals
+  jumpscare off                     stop (also stops a scare in progress)
+  jumpscare run [name]              test-fire one scare right now
+  jumpscare use <name>              select which jumpscare fires
+  jumpscare use                     list jumpscares (+ the selected one)
+  jumpscare list                    same as bare `use`
+  jumpscare status                  on/off, selected, next scare countdown
+  jumpscare add <name> <src> ...    build a new jumpscare (see `jumpscare add -h`)
+
+State lives in ~/.local/share/jumpscare/ (config.json, jumpscares/<name>/).
+Interval range is in config.json (min_interval/max_interval, seconds) and
+can be set per-session with: jumpscare on --min 30 --max 120
+"""
+import argparse
+import json
+import os
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+BASE = Path.home() / ".local" / "share" / "jumpscare"
+JUMPSCARES = BASE / "jumpscares"
+CONFIG_PATH = BASE / "config.json"
+PID_PATH = BASE / "daemon.pid"
+PLAYER_PID_PATH = BASE / "player.pid"
+STATE_PATH = BASE / "daemon.state.json"
+LOG_PATH = BASE / "daemon.log"
+PLAYER = BASE / "jumpscare_player.py"
+PLAYER_BIN = BASE / "jumpscare_player"  # compiled layer-shell player (preferred)
+DEFAULTS = {"selected": "skeleton", "min_interval": 60, "max_interval": 300}
+
+
+def player_cmd(name, extra=()):
+    """Command to play a jumpscare once: compiled player if present
+    (Wayland layer-shell: no focus, always on top, click-through),
+    otherwise the Python player fallback."""
+    if PLAYER_BIN.exists() and os.access(PLAYER_BIN, os.X_OK):
+        return [str(PLAYER_BIN), "--name", name, *extra]
+    return [sys.executable, str(PLAYER), "--name", name, *extra]
+
+USAGE = __doc__.strip()
+
+
+# ---------------------------------------------------------------- config
+
+def available():
+    if not JUMPSCARES.is_dir():
+        return []
+    return sorted(d.name for d in JUMPSCARES.iterdir()
+                  if d.is_dir() and (d / "meta.json").exists())
+
+
+def load_config():
+    cfg = dict(DEFAULTS)
+    if CONFIG_PATH.exists():
+        try:
+            cfg.update(json.loads(CONFIG_PATH.read_text()))
+        except (OSError, ValueError):
+            pass
+    names = available()
+    if cfg.get("selected") not in names:
+        cfg["selected"] = names[0] if names else DEFAULTS["selected"]
+    try:
+        cfg["min_interval"] = max(1, int(cfg["min_interval"]))
+        cfg["max_interval"] = max(cfg["min_interval"], int(cfg["max_interval"]))
+    except (TypeError, ValueError):
+        cfg["min_interval"], cfg["max_interval"] = 60, 300
+    return cfg
+
+
+def save_config(cfg):
+    BASE.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n")
+
+
+# ---------------------------------------------------------------- processes
+
+def read_pid(path):
+    try:
+        pid = int(path.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return None
+    return pid
+
+
+def fmt_countdown(seconds):
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return f"{seconds}s"
+    return f"{seconds // 60}m {seconds % 60:02d}s"
+
+
+def log(msg):
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_on(argv):
+    cfg = load_config()
+    parser = argparse.ArgumentParser(prog="jumpscare on", add_help=True)
+    parser.add_argument("--min", type=int, default=None, help="min seconds between scares")
+    parser.add_argument("--max", type=int, default=None, help="max seconds between scares")
+    args = parser.parse_args(argv)
+    if args.min is not None:
+        cfg["min_interval"] = max(1, args.min)
+    if args.max is not None:
+        cfg["max_interval"] = max(cfg["min_interval"], args.max)
+    save_config(cfg)
+
+    pid = read_pid(PID_PATH)
+    if pid:
+        print(f"jumpscare is already ON (daemon pid {pid}, "
+              f"selected: {cfg['selected']})")
+        return 0
+    if not available():
+        print("No jumpscares installed. Build one first, e.g.: "
+              "jumpscare add skeleton <video-or-url> 0 2", file=sys.stderr)
+        return 1
+    BASE.mkdir(parents=True, exist_ok=True)
+    log_file = open(LOG_PATH, "a", buffering=1)
+    proc = subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), "_daemon"],
+        stdin=subprocess.DEVNULL, stdout=log_file, stderr=subprocess.STDOUT,
+        start_new_session=True, close_fds=True,
+    )
+    time.sleep(0.6)
+    if proc.poll() is not None:
+        print(f"jumpscare daemon died immediately - see {LOG_PATH}", file=sys.stderr)
+        return 1
+    print(f"jumpscare ON ({cfg['selected']}) - next scare in "
+          f"{fmt_countdown(random.uniform(cfg['min_interval'], cfg['max_interval']))} "
+          f"(random every {cfg['min_interval']}-{cfg['max_interval']}s on a random monitor)")
+    print("Test it any time with:  jumpscare run")
+    return 0
+
+
+def cmd_off():
+    killed = []
+    for label, path in (("daemon", PID_PATH), ("scare", PLAYER_PID_PATH)):
+        pid = read_pid(path)
+        if not pid:
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+            continue
+        killed.append(label)
+        # give it a moment, then force it
+        for _ in range(20):
+            time.sleep(0.1)
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                break
+        else:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        try:
+            path.unlink()
+        except OSError:
+            pass
+    try:
+        STATE_PATH.unlink()
+    except OSError:
+        pass
+    if killed:
+        print("jumpscare OFF (stopped " + ", ".join(killed) + ")")
+    else:
+        print("jumpscare is already off")
+    return 0
+
+
+def resolve_name(name_arg):
+    cfg = load_config()
+    name = name_arg or cfg["selected"]
+    if name not in available():
+        print(f"No jumpscare named '{name}'. Available: "
+              f"{', '.join(available()) or '(none)'}", file=sys.stderr)
+        return None
+    return name
+
+
+def cmd_run(argv):
+    # `jumpscare run [name] [--screenshot PATH]` - fire one scare now.
+    screenshot = None
+    positional = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--screenshot" and i + 1 < len(argv):
+            screenshot = argv[i + 1]
+            i += 2
+        else:
+            positional.append(argv[i])
+            i += 1
+    name = resolve_name(positional[0] if positional else None)
+    if not name:
+        return 1
+    cmd = player_cmd(name, ["--screenshot", screenshot] if screenshot else [])
+    print(f"jumpscare run: {name} (random monitor)")
+    try:
+        return subprocess.run(cmd).returncode
+    except KeyboardInterrupt:
+        return 130
+
+
+def cmd_list(mark_selected=True):
+    cfg = load_config()
+    names = available()
+    if not names:
+        print("(no jumpscares installed)")
+        return 0
+    for n in names:
+        marker = "  <- selected" if mark_selected and n == cfg["selected"] else ""
+        print(f"  {n}{marker}")
+    return 0
+
+
+def cmd_use(argv):
+    names = available()
+    if not argv:
+        print("Available jumpscares:")
+        rc = cmd_list()
+        print(f"Selected: {load_config()['selected']}")
+        print("Switch with: jumpscare use <name>")
+        return rc
+    name = argv[0]
+    if name not in names:
+        print(f"No jumpscare named '{name}'. Available: "
+              f"{', '.join(names) or '(none)'}", file=sys.stderr)
+        return 1
+    cfg = load_config()
+    if cfg["selected"] == name:
+        print(f"Already using: {name}")
+        return 0
+    cfg["selected"] = name
+    save_config(cfg)
+    state = " (applies to the next scare)" if read_pid(PID_PATH) else ""
+    print(f"Now using: {name}{state}")
+    return 0
+
+
+def cmd_status():
+    cfg = load_config()
+    pid = read_pid(PID_PATH)
+    if not pid:
+        print(f"jumpscare: OFF  selected={cfg['selected']}  "
+              f"interval={cfg['min_interval']}-{cfg['max_interval']}s")
+        print("Turn it on with: jumpscare on")
+        return 0
+    next_in = None
+    try:
+        state = json.loads(STATE_PATH.read_text())
+        if int(state.get("pid", -1)) == pid and "next_at" in state:
+            next_in = state["next_at"] - time.time()
+    except (OSError, ValueError, TypeError):
+        pass
+    nxt = f"next scare in ~{fmt_countdown(next_in)}" if next_in is not None else "next scare scheduled"
+    print(f"jumpscare: ON (pid {pid})  selected={cfg['selected']}  "
+          f"interval={cfg['min_interval']}-{cfg['max_interval']}s  {nxt}")
+    return 0
+
+
+# ---------------------------------------------------------------- daemon
+
+def daemon_main():
+    stop = {"flag": False}
+
+    def on_signal(*_):
+        stop["flag"] = True
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+    BASE.mkdir(parents=True, exist_ok=True)
+    PID_PATH.write_text(str(os.getpid()))
+    log(f"daemon started (pid {os.getpid()})")
+    try:
+        while not stop["flag"]:
+            cfg = load_config()
+            wait = random.uniform(cfg["min_interval"], cfg["max_interval"])
+            STATE_PATH.write_text(json.dumps({
+                "pid": os.getpid(), "selected": cfg["selected"],
+                "next_at": time.time() + wait, "wait_seconds": round(wait, 1),
+            }))
+            log(f"next scare ({cfg['selected']}) in {fmt_countdown(wait)}")
+            waited = 0.0
+            while waited < wait and not stop["flag"]:
+                time.sleep(0.25)
+                waited += 0.25
+            if stop["flag"]:
+                break
+            name = resolve_name(None)  # re-read selection at fire time
+            if not name:
+                continue
+            log(f"firing {name}")
+            proc = subprocess.Popen(
+                player_cmd(name),
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            log(f"{name} done (rc={proc.returncode})")
+    finally:
+        if read_pid(PID_PATH) == os.getpid():
+            for p in (PID_PATH, STATE_PATH):
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
+        log("daemon stopped")
+    return 0
+
+
+# ---------------------------------------------------------------- builder
+
+def build_jumpscare(a):
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", a.name):
+        print(f"Invalid name '{a.name}' (letters, digits, - and _ only)", file=sys.stderr)
+        return 1
+    dest = JUMPSCARES / a.name
+    if dest.exists():
+        print(f"'{a.name}' already exists at {dest} - remove it first to rebuild",
+              file=sys.stderr)
+        return 1
+    if not re.fullmatch(r"https?://\S+", a.source) and not Path(a.source).exists():
+        print(f"Source not found: {a.source}", file=sys.stderr)
+        return 1
+
+    tmp = Path(tempfile.mkdtemp(prefix="jumpscare-build-"))
+    try:
+        # ---- obtain a local video (optionally the requested section)
+        if re.fullmatch(r"https?://\S+", a.source):
+            fmt = "bv*[height<=2160]+ba/b[height<=2160]/best"
+            cmd = ["yt-dlp", "--no-playlist", "-f", fmt,
+                   "-o", str(tmp / "src.%(ext)s")]
+            if a.start is not None and a.end is not None:
+                cmd += ["--download-sections", f"*{a.start}-{a.end}",
+                        "--force-keyframes-at-cuts"]
+            cmd.append(a.source)
+            print("+", " ".join(cmd))
+            subprocess.run(cmd, check=True)
+            videos = [p for p in tmp.iterdir() if p.name.startswith("src.")]
+            if not videos:
+                print("yt-dlp produced no file", file=sys.stderr)
+                return 1
+            video = videos[0]
+            seek = None
+        else:
+            video = Path(a.source)
+            seek = (a.start, a.end) if a.start is not None else None
+
+        # ---- probe fps / dimensions
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate",
+             "-of", "json", str(video)],
+            capture_output=True, text=True, check=True)
+        stream = json.loads(probe.stdout)["streams"][0]
+
+        def parse_rate(r):
+            try:
+                num, den = r.split("/")
+                return float(num) / float(den) if float(den) else 0.0
+            except Exception:
+                return 0.0
+
+        fps = parse_rate(stream.get("avg_frame_rate", "")) or \
+            parse_rate(stream.get("r_frame_rate", "")) or 30.0
+        if fps > 60:
+            fps = 60.0
+
+        # ---- extract full frames, chroma-keyed to RGBA
+        full_dir = tmp / "full"
+        full_dir.mkdir()
+        filters = []
+        if a.crop:
+            filters.append(f"crop={a.crop}")
+        if a.width:
+            filters.append(f"scale={a.width}:-2:flags=lanczos")
+        if not a.no_key:
+            filters.append("format=yuva420p")
+            filters.append(f"chromakey={a.key_color}:{a.similarity}:0.05")
+            filters.append(f"despill={a.despill}")
+        if fps >= 60 and parse_rate(stream.get("avg_frame_rate", "")) > 60:
+            filters.append("fps=60")
+        cmd = ["ffmpeg", "-y", "-v", "error"]
+        if seek:
+            if seek[0]:
+                cmd += ["-ss", str(seek[0])]
+            if seek[1] is not None:
+                cmd += ["-t", str(float(seek[1]) - float(seek[0] or 0))]
+        cmd += ["-i", str(video)]
+        if filters:
+            cmd += ["-vf", ",".join(filters)]
+        cmd += [str(full_dir / "f%04d.png")]
+        print("+", " ".join(cmd))
+        subprocess.run(cmd, check=True)
+
+        pngs = sorted(full_dir.glob("f*.png"))
+        if not pngs:
+            print("ffmpeg produced no frames", file=sys.stderr)
+            return 1
+
+        # ---- crop each frame to its non-transparent bbox (+padding)
+        from PIL import Image
+        import numpy as np
+
+        dest_frames = dest / "frames"
+        dest_frames.mkdir(parents=True)
+        frames_meta = []
+        source_w = source_h = None
+        for i, png in enumerate(pngs, 1):
+            im = Image.open(png).convert("RGBA")
+            source_w, source_h = im.size
+            arr = np.array(im)
+            if not a.no_key and a.border > 0:
+                b = a.border
+                arr[:b, :] = 0
+                arr[-b:, :] = 0
+                arr[:, :b] = 0
+                arr[:, -b:] = 0
+            mask = arr[:, :, 3] > 16
+            if not mask.any():
+                frames_meta.append(None)
+                continue
+            ys, xs = np.where(mask)
+            pad = 12
+            x0 = max(0, int(xs.min()) - pad)
+            y0 = max(0, int(ys.min()) - pad)
+            x1 = min(source_w, int(xs.max()) + pad + 1)
+            y1 = min(source_h, int(ys.max()) + pad + 1)
+            cropped = Image.fromarray(arr[y0:y1, x0:x1])
+            fname = f"f{i:04d}.png"
+            cropped.save(dest_frames / fname, optimize=True)
+            frames_meta.append({"file": f"frames/{fname}",
+                                "x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0})
+
+        try:
+            if video.stat().st_size < 200 * 1024 * 1024:
+                shutil.copyfile(video, dest / f"source{video.suffix}")
+        except OSError:
+            pass
+        meta = {"name": a.name, "fps": fps,
+                "source_width": source_w, "source_height": source_h,
+                "source": a.source, "frames": frames_meta}
+        (dest / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
+        cfg = load_config()
+        if not CONFIG_PATH.exists() or cfg["selected"] == a.name and not available():
+            cfg["selected"] = a.name
+            save_config(cfg)
+        visible = sum(1 for f in frames_meta if f)
+        print(f"Built '{a.name}': {len(frames_meta)} frames ({visible} visible) "
+              f"at {fps:g} fps, {source_w}x{source_h} -> {dest}")
+        print(f"Use it with: jumpscare use {a.name}   Test it with: jumpscare run {a.name}")
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def cmd_add(argv):
+    p = argparse.ArgumentParser(
+        prog="jumpscare add",
+        description="Build a new named jumpscare from a (green-screen) video "
+                    "or a YouTube URL, optionally a start/end section in seconds.")
+    p.add_argument("name")
+    p.add_argument("source", help="video file path or http(s) URL")
+    p.add_argument("start", nargs="?", type=float, default=None)
+    p.add_argument("end", nargs="?", type=float, default=None)
+    p.add_argument("--crop", default=None, help="ffmpeg crop W:H:X:Y (drop black borders)")
+    p.add_argument("--width", type=int, default=None, help="downscale frames to this width")
+    p.add_argument("--no-key", action="store_true",
+                   help="keep the video opaque (no chroma keying; fills the frame)")
+    p.add_argument("--key-color", default="0x00d500")
+    p.add_argument("--similarity", default="0.18")
+    p.add_argument("--despill", choices=("green", "blue"), default="green")
+    p.add_argument("--border", type=int, default=24,
+                   help="pixels to force transparent at the edges when keying")
+    return build_jumpscare(p.parse_args(argv))
+
+
+# ---------------------------------------------------------------- main
+
+def main(argv):
+    if argv and argv[0] == "_daemon":
+        return daemon_main()
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "on":
+        return cmd_on(rest)
+    if cmd == "off":
+        return cmd_off()
+    if cmd == "run":
+        return cmd_run(rest)
+    if cmd == "use":
+        return cmd_use(rest)
+    if cmd in ("list", "ls"):
+        print("Available jumpscares:")
+        return cmd_list()
+    if cmd == "status":
+        return cmd_status()
+    if cmd == "add":
+        return cmd_add(rest)
+    print(f"Unknown command '{cmd}'\n\n{USAGE}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
