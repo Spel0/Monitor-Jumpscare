@@ -14,10 +14,14 @@ install -m 0644 "${SRC_DIR}/jumpscare_player.py" "${DATA_DIR}/jumpscare_player.p
 install -m 0644 "${SRC_DIR}/jumpscare_player.cpp" "${DATA_DIR}/jumpscare_player.cpp"
 echo "Installed jumpscare command, players (source) -> ${DATA_DIR}"
 
-if [[ ! -e "${DATA_DIR}/jumpscares/skeleton" && -d "${SRC_DIR}/jumpscares/skeleton" ]]; then
-    cp -r "${SRC_DIR}/jumpscares/skeleton" "${DATA_DIR}/jumpscares/skeleton"
-    echo "Installed bundled 'skeleton' jumpscare"
-fi
+for d in "${SRC_DIR}"/jumpscares/*/; do
+    [[ -d "$d" ]] || continue
+    name="$(basename "$d")"
+    if [[ ! -e "${DATA_DIR}/jumpscares/${name}" ]]; then
+        cp -r "$d" "${DATA_DIR}/jumpscares/${name}"
+        echo "Installed bundled '${name}' jumpscare"
+    fi
+done
 
 if [[ ! -e "${DATA_DIR}/config.json" ]]; then
     printf '{\n  "selected": "skeleton",\n  "min_interval": 60,\n  "max_interval": 300\n}\n' \

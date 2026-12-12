@@ -1,0 +1,88 @@
+{
+ "name": "boykisser-lick",
+ "fps": 10.0,
+ "source_width": 480,
+ "source_height": 480,
+ "loop_min": 1,
+ "loop_max": 5,
+ "source": "/home/user/gifsearch/boykisser_silly_cat_loop.gif",
+ "frames": [
+  {
+   "file": "frames/f0001.png",
+   "x": 0,
+   "y": 0,
+   "w": 453,
+   "h": 480
+  },
+  {
+   "file": "frames/f0002.png",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480
+  },
+  {
+   "file": "frames/f0003.png",
+   "x": 0,
+   "y": 0,
+   "w": 480,
+   "h": 480
+  },
+  {
+   "file": "frames/f0004.png",
+   "x": 0,
+   "y": 36,
+   "w": 480,
+   "h": 421
+  },
+  {
+   "file": "frames/f0005.png",
+   "x": 15,
+   "y": 0,
+   "w": 449,
+   "h": 404
+  },
+  {
+   "file": "frames/f0006.png",
+   "x": 0,
+   "y": 0,
+   "w": 393,
+   "h": 285
+  },
+  {
+   "file": "frames/f0007.png",
+   "x": 0,
+   "y": 0,
+   "w": 353,
+   "h": 389
+  },
+  {
+   "file": "frames/f0008.png",
+   "x": 0,
+   "y": 0,
+   "w": 365,
+   "h": 480
+  },
+  {
+   "file": "frames/f0009.png",
+   "x": 3,
+   "y": 17,
+   "w": 370,
+   "h": 463
+  },
+  {
+   "file": "frames/f0010.png",
+   "x": 0,
+   "y": 27,
+   "w": 384,
+   "h": 453
+  },
+  {
+   "file": "frames/f0011.png",
+   "x": 0,
+   "y": 27,
+   "w": 480,
+   "h": 453
+  }
+ ]
+}

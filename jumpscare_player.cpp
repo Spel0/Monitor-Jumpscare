@@ -29,6 +29,7 @@
 #include <QWheelEvent>
 #include <QTimer>
 #include <QWidget>
+#include <algorithm>
 #include <csignal>
 #include <cstdio>
 #include <random>
@@ -129,14 +130,21 @@ protected:
         const FrameInfo &f = frames_[index];
         if (!f.valid || f.image.isNull())
             return;
-        const double sx = double(width()) / double(sourceW_);
-        const double sy = double(height()) / double(sourceH_);
+        // Uniform (aspect-correct) fit, centred: a square source is
+        // scaled by height and centred horizontally instead of being
+        // stretched to the 16:9 screen. For a 16:9 source this is
+        // effectively identical to filling the screen.
+        const double scale = std::min(double(width()) / double(sourceW_),
+                                      double(height()) / double(sourceH_));
+        const double padX = (double(width()) - sourceW_ * scale) / 2.0;
+        const double padY = (double(height()) - sourceH_ * scale) / 2.0;
         int x = f.x;
         if (flip_)
             x = sourceW_ - f.x - f.w;
         QPainter painter(this);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        painter.drawImage(QRectF(x * sx, f.y * sy, f.w * sx, f.h * sy), f.image,
+        painter.drawImage(QRectF(padX + x * scale, padY + f.y * scale,
+                                 f.w * scale, f.h * scale), f.image,
                           QRectF(f.image.rect()));
     }
 
@@ -212,6 +220,15 @@ int main(int argc, char **argv)
     std::mt19937 rng(std::random_device{}());
     const bool flip = direction == "right"
         || (direction == "random" && std::uniform_real_distribution<double>(0.0, 1.0)(rng) < 0.5);
+    int loopMin = meta.value(QStringLiteral("loop_min")).toInt(1);
+    int loopMax = meta.value(QStringLiteral("loop_max")).toInt(1);
+    if (loopMin < 1)
+        loopMin = 1;
+    if (loopMax < loopMin)
+        loopMax = loopMin;
+    const int loops = std::uniform_int_distribution<int>(loopMin, loopMax)(rng);
+    dbg("loops chosen: " + std::to_string(loops) + " (range "
+        + std::to_string(loopMin) + "-" + std::to_string(loopMax) + ")");
 
     std::vector<FrameInfo> frames;
     frames.reserve(framesArr.size());
@@ -279,12 +296,14 @@ int main(int argc, char **argv)
         const double elapsed = std::chrono::duration<double>(
             std::chrono::steady_clock::now() - started).count();
         const int idx = int(elapsed * fps);
-        if (idx >= window.frameCount()) {
+        const int total = window.frameCount() * loops;
+        if (idx >= total) {
             app.quit();
             return;
         }
-        if (idx != window.index) {
-            window.index = idx;
+        const int frameIdx = idx % window.frameCount();
+        if (frameIdx != window.index) {
+            window.index = frameIdx;
             window.update();
         }
     });
@@ -297,7 +316,8 @@ int main(int argc, char **argv)
             + std::to_string(g.height()) + ") layerShell=" + (isWayland ? "yes" : "no"));
     }
     timer.start(intervalMs);
-    QTimer::singleShot(int(window.frameCount() / fps * 1000) + 3000, [&]() { app.quit(); });
+    QTimer::singleShot(int(window.frameCount() * loops / fps * 1000) + 3000,
+                       [&]() { app.quit(); });
 
     if (!screenshot.empty()) {
         const std::string shotPath = screenshot;

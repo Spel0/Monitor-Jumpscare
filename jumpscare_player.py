@@ -51,12 +51,17 @@ class Overlay(QWidget):
         off = self.offsets[self.index] if 0 <= self.index < len(self.offsets) else None
         if img is None or off is None:
             return
-        sx = self.width() / self.source_w
-        sy = self.height() / self.source_h
+        # Uniform (aspect-correct) fit, centred: a square source is
+        # scaled by height instead of stretched to the 16:9 screen.
+        scale = min(self.width() / self.source_w,
+                    self.height() / self.source_h)
+        pad_x = (self.width() - self.source_w * scale) / 2
+        pad_y = (self.height() - self.source_h * scale) / 2
         x = off["x"]
         if self.flip:
             x = self.source_w - x - off["w"]
-        target = QRectF(x * sx, off["y"] * sy, off["w"] * sx, off["h"] * sy)
+        target = QRectF(pad_x + x * scale, pad_y + off["y"] * scale,
+                        off["w"] * scale, off["h"] * scale)
         painter = QPainter(self)
         painter.drawImage(target, img, QRectF(img.rect()))
         painter.end()
@@ -104,6 +109,10 @@ def main():
 
     flip = args.direction == "right" or (
         args.direction == "random" and random.random() < 0.5)
+    loop_min = max(1, int(meta.get("loop_min") or 1))
+    loop_max = max(loop_min, int(meta.get("loop_max") or 1))
+    loops = random.randint(loop_min, loop_max)
+    dbg(f"loops chosen: {loops} (range {loop_min}-{loop_max})")
 
     # Preload every cropped frame (already in the right orientation) so
     # playback never stalls on PNG decoding.
@@ -157,11 +166,12 @@ def main():
 
     def tick():
         idx = int((time.monotonic() - started) * fps)
-        if idx >= len(images):
+        if idx >= len(images) * loops:
             app.quit()
             return
-        if idx != window.index:
-            window.index = idx
+        frame_idx = idx % len(images)
+        if frame_idx != window.index:
+            window.index = frame_idx
             window.update()
 
     timer = QTimer()
@@ -173,7 +183,7 @@ def main():
     dbg(f"overlay shown on screen geometry={screen.geometry().getRect()} (python fallback player)")
     timer.start(interval_ms)
     # Hard stop in case the timer ever stalls.
-    QTimer.singleShot(int(len(images) / fps * 1000) + 3000, app.quit)
+    QTimer.singleShot(int(len(images) * loops / fps * 1000) + 3000, app.quit)
 
     if args.screenshot:
         def grab():

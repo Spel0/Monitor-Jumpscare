@@ -6,6 +6,7 @@ Usage:
   jumpscare off                     stop (also stops a scare in progress)
   jumpscare run [name]              test-fire one scare right now
   jumpscare use <name>              select which jumpscare fires
+  jumpscare set-active "<a, b>"     randomly pick one of these per scare
   jumpscare use                     list jumpscares (+ the selected one)
   jumpscare list                    same as bare `use`
   jumpscare status                  on/off, selected, next scare countdown
@@ -37,7 +38,8 @@ STATE_PATH = BASE / "daemon.state.json"
 LOG_PATH = BASE / "daemon.log"
 PLAYER = BASE / "jumpscare_player.py"
 PLAYER_BIN = BASE / "jumpscare_player"  # compiled layer-shell player (preferred)
-DEFAULTS = {"selected": "skeleton", "min_interval": 60, "max_interval": 300}
+DEFAULTS = {"selected": "skeleton", "active_pool": ["skeleton"],
+            "min_interval": 60, "max_interval": 300}
 
 
 def player_cmd(name, extra=()):
@@ -70,6 +72,16 @@ def load_config():
     names = available()
     if cfg.get("selected") not in names:
         cfg["selected"] = names[0] if names else DEFAULTS["selected"]
+    pool = []
+    if isinstance(cfg.get("active_pool"), list):
+        for n in cfg["active_pool"]:
+            if isinstance(n, str) and n in names and n not in pool:
+                pool.append(n)
+    if not pool:
+        pool = [cfg["selected"]]
+    cfg["active_pool"] = pool
+    if cfg["selected"] not in pool:
+        cfg["selected"] = pool[0]
     try:
         cfg["min_interval"] = max(1, int(cfg["min_interval"]))
         cfg["max_interval"] = max(cfg["min_interval"], int(cfg["max_interval"]))
@@ -125,7 +137,8 @@ def cmd_on(argv):
     pid = read_pid(PID_PATH)
     if pid:
         print(f"jumpscare is already ON (daemon pid {pid}, "
-              f"selected: {cfg['selected']})")
+              f"selected: {cfg['selected']}, "
+              f"active pool: {', '.join(cfg['active_pool'])})")
         return 0
     if not available():
         print("No jumpscares installed. Build one first, e.g.: "
@@ -142,7 +155,7 @@ def cmd_on(argv):
     if proc.poll() is not None:
         print(f"jumpscare daemon died immediately - see {LOG_PATH}", file=sys.stderr)
         return 1
-    print(f"jumpscare ON ({cfg['selected']}) - next scare in "
+    print(f"jumpscare ON ({', '.join(cfg['active_pool'])}) - next scare in "
           f"{fmt_countdown(random.uniform(cfg['min_interval'], cfg['max_interval']))} "
           f"(random every {cfg['min_interval']}-{cfg['max_interval']}s on a random monitor)")
     print("Test it any time with:  jumpscare run")
@@ -193,12 +206,19 @@ def cmd_off():
 
 def resolve_name(name_arg):
     cfg = load_config()
-    name = name_arg or cfg["selected"]
-    if name not in available():
-        print(f"No jumpscare named '{name}'. Available: "
-              f"{', '.join(available()) or '(none)'}", file=sys.stderr)
+    names = available()
+    if not name_arg:
+        pool = [n for n in cfg.get("active_pool", []) if n in names]
+        if not pool:
+            print("No jumpscare available. Available: "
+                  f"{', '.join(names) or '(none)'}", file=sys.stderr)
+            return None
+        return random.choice(pool)
+    if name_arg not in names:
+        print(f"No jumpscare named '{name_arg}'. Available: "
+              f"{', '.join(names) or '(none)'}", file=sys.stderr)
         return None
-    return name
+    return name_arg
 
 
 def cmd_run(argv):
@@ -230,8 +250,14 @@ def cmd_list(mark_selected=True):
     if not names:
         print("(no jumpscares installed)")
         return 0
+    pool = cfg.get("active_pool", [])
     for n in names:
-        marker = "  <- selected" if mark_selected and n == cfg["selected"] else ""
+        tags = []
+        if mark_selected and n == cfg["selected"]:
+            tags.append("selected")
+        if n in pool:
+            tags.append("active pool")
+        marker = f"  <- {', '.join(tags)}" if tags else ""
         print(f"  {n}{marker}")
     return 0
 
@@ -241,8 +267,11 @@ def cmd_use(argv):
     if not argv:
         print("Available jumpscares:")
         rc = cmd_list()
-        print(f"Selected: {load_config()['selected']}")
+        cfg = load_config()
+        print(f"Selected: {cfg['selected']}")
+        print(f"Active pool: {', '.join(cfg['active_pool'])}")
         print("Switch with: jumpscare use <name>")
+        print('Or pick randomly from several: jumpscare set-active "a, b"')
         return rc
     name = argv[0]
     if name not in names:
@@ -250,13 +279,44 @@ def cmd_use(argv):
               f"{', '.join(names) or '(none)'}", file=sys.stderr)
         return 1
     cfg = load_config()
-    if cfg["selected"] == name:
+    if cfg["selected"] == name and cfg.get("active_pool") == [name]:
         print(f"Already using: {name}")
         return 0
     cfg["selected"] = name
+    cfg["active_pool"] = [name]
     save_config(cfg)
     state = " (applies to the next scare)" if read_pid(PID_PATH) else ""
     print(f"Now using: {name}{state}")
+    return 0
+
+
+def cmd_set_active(argv):
+    cfg = load_config()
+    if not argv:
+        print(f"Active pool: {', '.join(cfg['active_pool'])}")
+        print('Set it with: jumpscare set-active "skeleton, boykisser-lick"')
+        return 0
+    tokens = []
+    for tok in re.split(r"[,\s]+", " ".join(argv)):
+        tok = tok.strip()
+        if tok and tok not in tokens:
+            tokens.append(tok)
+    if not tokens:
+        print('Usage: jumpscare set-active "skeleton, boykisser-lick"',
+              file=sys.stderr)
+        return 2
+    names = available()
+    bad = [t for t in tokens if t not in names]
+    if bad:
+        print(f"No jumpscare named '{bad[0]}'. Available: "
+              f"{', '.join(names) or '(none)'}", file=sys.stderr)
+        return 1
+    cfg["active_pool"] = tokens
+    cfg["selected"] = tokens[0]
+    save_config(cfg)
+    state = " (applies to the next scare)" if read_pid(PID_PATH) else ""
+    print(f"Active pool: {', '.join(tokens)}"
+          f" - one is picked at random per scare{state}")
     return 0
 
 
@@ -265,6 +325,7 @@ def cmd_status():
     pid = read_pid(PID_PATH)
     if not pid:
         print(f"jumpscare: OFF  selected={cfg['selected']}  "
+              f"active_pool={','.join(cfg['active_pool'])}  "
               f"interval={cfg['min_interval']}-{cfg['max_interval']}s")
         print("Turn it on with: jumpscare on")
         return 0
@@ -277,6 +338,7 @@ def cmd_status():
         pass
     nxt = f"next scare in ~{fmt_countdown(next_in)}" if next_in is not None else "next scare scheduled"
     print(f"jumpscare: ON (pid {pid})  selected={cfg['selected']}  "
+          f"active_pool={','.join(cfg['active_pool'])}  "
           f"interval={cfg['min_interval']}-{cfg['max_interval']}s  {nxt}")
     return 0
 
@@ -300,9 +362,10 @@ def daemon_main():
             wait = random.uniform(cfg["min_interval"], cfg["max_interval"])
             STATE_PATH.write_text(json.dumps({
                 "pid": os.getpid(), "selected": cfg["selected"],
+                "pool": cfg["active_pool"],
                 "next_at": time.time() + wait, "wait_seconds": round(wait, 1),
             }))
-            log(f"next scare ({cfg['selected']}) in {fmt_countdown(wait)}")
+            log(f"next scare ({', '.join(cfg['active_pool'])}) in {fmt_countdown(wait)}")
             waited = 0.0
             while waited < wait and not stop["flag"]:
                 time.sleep(0.25)
@@ -336,6 +399,80 @@ def daemon_main():
 
 # ---------------------------------------------------------------- builder
 
+def flood_background_alpha(rgb, tolerance=18):
+    """Alpha mask (HxW uint8) removing the exterior background.
+
+    rgb: HxWx3 uint8 ndarray. Pixels farther than `tolerance` from the
+    median border colour are "obstacle" (subject outline/features).
+    The obstacle mask is dilated by 1px (seals anti-aliasing gaps) and
+    the frame is padded with a 2px obstacle ring, then the exterior is
+    flood-filled (4-connectivity BFS, pure Python) from the four
+    corners over non-obstacle pixels. Exterior pixels become
+    transparent; enclosed same-colour subject fill stays opaque - even
+    where the subject is cropped by the frame edge (the pad ring seals
+    those openings). A ~1px near-background halo remains around the
+    subject outline (the dilation band); that is intentional.
+    """
+    import numpy as np
+    from collections import deque
+
+    h, w = rgb.shape[:2]
+    border_px = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    bg = np.median(border_px, axis=0)
+    dist2 = ((rgb.astype(np.int32) - bg.astype(np.int32)) ** 2).sum(axis=2)
+    obstacle = dist2 > tolerance * tolerance
+
+    def dilate(m):
+        out = m.copy()
+        out[1:, :] |= m[:-1, :]
+        out[:-1, :] |= m[1:, :]
+        out[:, 1:] |= m[:, :-1]
+        out[:, :-1] |= m[:, 1:]
+        out[1:, 1:] |= m[:-1, :-1]
+        out[1:, :-1] |= m[:-1, 1:]
+        out[:-1, 1:] |= m[1:, :-1]
+        out[:-1, :-1] |= m[1:, 1:]
+        return out
+
+    pad = 2
+    padded = np.ones((h + 2 * pad, w + 2 * pad), dtype=bool)  # ring = obstacle
+    padded[pad:pad + h, pad:pad + w] = dilate(obstacle)
+    free = ~padded
+    seen = np.zeros_like(free)
+    queue = deque()
+
+    def seed(y, x):  # y, x in original coords
+        py, px = y + pad, x + pad
+        if free[py, px] and not seen[py, px]:
+            seen[py, px] = True
+            queue.append((py, px))
+
+    k = min(6, h, w)  # seed blocks in the four corners
+    for y in range(k):
+        for x in range(k):
+            seed(y, x)
+            seed(y, w - 1 - x)
+            seed(h - 1 - y, x)
+            seed(h - 1 - y, w - 1 - x)
+    ph, pw = free.shape
+    while queue:
+        y, x = queue.popleft()
+        if y > 0 and free[y - 1, x] and not seen[y - 1, x]:
+            seen[y - 1, x] = True
+            queue.append((y - 1, x))
+        if y + 1 < ph and free[y + 1, x] and not seen[y + 1, x]:
+            seen[y + 1, x] = True
+            queue.append((y + 1, x))
+        if x > 0 and free[y, x - 1] and not seen[y, x - 1]:
+            seen[y, x - 1] = True
+            queue.append((y, x - 1))
+        if x + 1 < pw and free[y, x + 1] and not seen[y, x + 1]:
+            seen[y, x + 1] = True
+            queue.append((y, x + 1))
+    reached = seen[pad:pad + h, pad:pad + w]
+    return np.where(reached, 0, 255).astype(np.uint8)
+
+
 def build_jumpscare(a):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", a.name):
         print(f"Invalid name '{a.name}' (letters, digits, - and _ only)", file=sys.stderr)
@@ -348,6 +485,9 @@ def build_jumpscare(a):
     if not re.fullmatch(r"https?://\S+", a.source) and not Path(a.source).exists():
         print(f"Source not found: {a.source}", file=sys.stderr)
         return 1
+    key_mode = "none" if a.no_key else a.key_mode
+    loop_min = max(1, int(getattr(a, "loop_min", 1) or 1))
+    loop_max = max(loop_min, int(getattr(a, "loop_max", 1) or 1))
 
     tmp = Path(tempfile.mkdtemp(prefix="jumpscare-build-"))
     try:
@@ -400,10 +540,12 @@ def build_jumpscare(a):
             filters.append(f"crop={a.crop}")
         if a.width:
             filters.append(f"scale={a.width}:-2:flags=lanczos")
-        if not a.no_key:
+        if key_mode == "chroma":
             filters.append("format=yuva420p")
             filters.append(f"chromakey={a.key_color}:{a.similarity}:0.05")
             filters.append(f"despill={a.despill}")
+        # key_mode == "flood": keyed in the PIL loop below (border flood-fill)
+        # key_mode == "none": opaque frames kept as-is
         if fps >= 60 and parse_rate(stream.get("avg_frame_rate", "")) > 60:
             filters.append("fps=60")
         cmd = ["ffmpeg", "-y", "-v", "error"]
@@ -436,7 +578,10 @@ def build_jumpscare(a):
             im = Image.open(png).convert("RGBA")
             source_w, source_h = im.size
             arr = np.array(im)
-            if not a.no_key and a.border > 0:
+            if key_mode == "flood":
+                arr[:, :, 3] = flood_background_alpha(arr[:, :, :3],
+                                                      a.flood_tolerance)
+            if key_mode != "none" and a.border > 0:
                 b = a.border
                 arr[:b, :] = 0
                 arr[-b:, :] = 0
@@ -465,6 +610,7 @@ def build_jumpscare(a):
             pass
         meta = {"name": a.name, "fps": fps,
                 "source_width": source_w, "source_height": source_h,
+                "loop_min": loop_min, "loop_max": loop_max,
                 "source": a.source, "frames": frames_meta}
         (dest / "meta.json").write_text(json.dumps(meta, indent=1) + "\n")
         cfg = load_config()
@@ -474,6 +620,8 @@ def build_jumpscare(a):
         visible = sum(1 for f in frames_meta if f)
         print(f"Built '{a.name}': {len(frames_meta)} frames ({visible} visible) "
               f"at {fps:g} fps, {source_w}x{source_h} -> {dest}")
+        if loop_max > 1:
+            print(f"Loops randomly {loop_min}-{loop_max}x per scare.")
         print(f"Use it with: jumpscare use {a.name}   Test it with: jumpscare run {a.name}")
         return 0
     finally:
@@ -496,6 +644,18 @@ def cmd_add(argv):
     p.add_argument("--key-color", default="0x00d500")
     p.add_argument("--similarity", default="0.18")
     p.add_argument("--despill", choices=("green", "blue"), default="green")
+    p.add_argument("--key-mode", choices=("chroma", "flood"), default="chroma",
+                   help="chroma: ffmpeg chromakey on a coloured screen; "
+                        "flood: remove the border-connected background colour "
+                        "(keeps enclosed same-colour subject fill, e.g. a "
+                        "white subject on a near-white background)")
+    p.add_argument("--flood-tolerance", type=int, default=18,
+                   help="colour distance from the border/background colour "
+                        "treated as background in flood mode")
+    p.add_argument("--loop-min", type=int, default=1,
+                   help="minimum times to repeat the clip per scare (default 1)")
+    p.add_argument("--loop-max", type=int, default=1,
+                   help="maximum random repeats per scare (default 1 = no loop)")
     p.add_argument("--border", type=int, default=24,
                    help="pixels to force transparent at the edges when keying")
     return build_jumpscare(p.parse_args(argv))
@@ -518,6 +678,8 @@ def main(argv):
         return cmd_run(rest)
     if cmd == "use":
         return cmd_use(rest)
+    if cmd == "set-active":
+        return cmd_set_active(rest)
     if cmd in ("list", "ls"):
         print("Available jumpscares:")
         return cmd_list()
