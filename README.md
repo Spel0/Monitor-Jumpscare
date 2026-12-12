@@ -2,7 +2,7 @@
 
 Random transparent jumpscare on a random monitor, for KDE Plasma (Wayland).
 
-A keyed-out subject (bundled: a running skeleton) suddenly
+A keyed-out subject (bundled: a running skeleton and Gaogomon) suddenly
 appears/runs *across* one of your monitors — over whatever is on
 screen — at random intervals, in a random direction, then
 disappears. It never takes
@@ -39,7 +39,7 @@ jumpscare off                   # stop (also stops a scare in progress)
 jumpscare run                   # test-fire one scare now (random from active pool)
 jumpscare run skeleton          # test-fire a specific jumpscare
 jumpscare use skeleton          # select a single jumpscare (pool of one)
-jumpscare set-active "skeleton, clown"
+jumpscare set-active "skeleton, gaogomon"
                                 # randomly pick one of these per scare
 jumpscare use                   # list jumpscares (+ selected / active pool)
 jumpscare list                  # same
@@ -112,7 +112,7 @@ per scare). `jumpscare add -h` for details. Remove a jumpscare by
 deleting its folder under `jumpscares/` and selecting another with
 `jumpscare use`. GIF files work as sources too.
 
-## Bundled jumpscare
+## Bundled jumpscares
 
 - `skeleton` — 0:00–0:02 of
   <https://www.youtube.com/watch?v=lG2phD59-hM> ("running skeleton
@@ -120,6 +120,11 @@ deleting its folder under `jumpscares/` and selecting another with
   visible for roughly 0:00.25–0:01.23 of that section (it enters
   from one edge, crosses, and exits); the rest of the 2 s window is
   transparent. The source clip is silent.
+- `gaogomon` — `gaogomon_loop.gif` (480×480, 11 frames at 10 fps),
+  flood-keyed so only the character shows. All frames are inset
+  (scaled 0.82×, centred; `inset_jumpscare.py`) so no part is
+  sliced by the screen edges during the zoom/lick sequence.
+  Loops a random 1–5 times per scare (1.1 s per loop).
 
 ## Layout
 
@@ -129,7 +134,9 @@ Monitor-Jumpscare/
 ├── jumpscare_player.cpp    # compiled layer-shell player (source)
 ├── jumpscare_player.py     # Python fallback player
 ├── jumpscares/
-│   └── skeleton/           # meta.json + cropped RGBA frames/ + source.webm
+│   ├── skeleton/           # meta.json + cropped RGBA frames/ + source.webm
+│   └── gaogomon/           # meta.json + cropped RGBA frames/ + source.gif
+├── inset_jumpscare.py      # scale a built asset's frames in from the edges
 ├── install.sh
 └── README.md
 ```
